@@ -332,13 +332,25 @@ function sessionBar() {
   var el = document.getElementById('sbar');
   if (!el) return;
   var cur = session || queue;
-  if (!cur) { el.classList.remove('on'); el.innerHTML = ''; return; }
+  if (!cur) {
+    el.classList.remove('on'); el.innerHTML = '';
+    if (sbTimer) { clearInterval(sbTimer); sbTimer = null; }
+    return;
+  }
   var n = cur.items.length, i = cur.i, segs = '';
   for (var k = 0; k < n; k++) segs += '<div class="seg-i ' + (k < i ? 'done' : (k === i ? 'on' : '')) + '"></div>';
-  var nama = cur.cat ? ('Latihan ' + CATNAME[cur.cat]) : 'Sesi hari ini';
+  var nama = cur.spiral ? ('🌀 Spiral ' + cur.r + ' · <span id="sbclock">' + fmtT(Date.now() - cur.t0) + '</span>')
+    : (cur.cat ? ('Latihan ' + CATNAME[cur.cat]) : 'Sesi hari ini');
   el.innerHTML = '<div class="sbarlabel"><span>' + nama + '</span><span>' + Math.min(i + 1, n) + ' / ' + n +
     '</span></div><div class="segments">' + segs + '</div>';
   el.classList.add('on');
+  if (cur.spiral && !sbTimer) sbTimer = setInterval(tickSb, 500);
+  if (!cur.spiral && sbTimer) { clearInterval(sbTimer); sbTimer = null; }
+}
+var sbTimer = null;
+function tickSb() {
+  var cur = session || queue, el = document.getElementById('sbclock');
+  if (el && cur && cur.spiral) el.textContent = fmtT(Date.now() - cur.t0);
 }
 
 /* ---------- router ---------- */
@@ -381,6 +393,14 @@ var FOCUS = [
     d: '50+ variasi ECO dimainkan. ACPL selepas langkah 12 naik 15.7 → 44.8 (13–18) → 54.1 (19–24).',
     k: ['2 pembukaan putih + 2 hitam sahaja', 'Faham idea, bukan hafal 20 langkah', 'Ulang 22 baris dalam app ini setiap hari'],
     go: 'open', gl: 'Latihan: Pembukaan' },
+  { n: 11, t: 'Improving Spiral (Woodpecker)', st: 'good', stt: 'Mod',
+    d: '30 teka-teki teras diulang 5 pusingan — set yang sama, makin cepat. Corak jadi automatik.',
+    k: ['1 pusingan sehari, bukan semua sekali', 'Sasaran: ~15% lebih cepat setiap pusingan', 'Kenal corak dulu — jangan hafal jawapan'],
+    go: 'spiral', gl: 'Mula Improving Spiral' },
+  { n: 12, t: 'Decomposition (struktur bidak)', st: 'good', stt: 'Mod',
+    d: 'Kaedah Gobet: buang semua buah daripada pembukaan Ayub — tinggal raja & bidak. Latih pelan struktur.',
+    k: ['Sebut pelan 2 ayat sebelum tunjuk jawapan', '8 struktur daripada 4 repertoir Ayub', 'Kaitkan dengan idea pembukaan asal'],
+    go: 'dec', gl: 'Buka Decomposition' },
   { n: 10, t: 'Keselamatan raja & perisai pion', st: 'mid', stt: 'Separuh',
     d: 'Perisai pion ≤1: ACPL 55.7; ≥2: 37.7. 12.6% langkah Ayub ialah langkah raja.',
     k: ['Roke cepat', 'Jangan gerak raja awal tanpa sebab', 'Jaga perisai pion di depan raja'],
@@ -391,6 +411,8 @@ function fokusGo(a) {
   if (!a) return;
   if (a.indexOf('cat:') === 0) { startCategory(a.slice(4)); return; }
   if (a === 'open') setTab('open');
+  if (a === 'spiral') { renderSpiral(); window.scrollTo(0, 0); }
+  if (a === 'dec') { renderDec(); window.scrollTo(0, 0); }
 }
 
 function renderFokus() {
@@ -431,6 +453,129 @@ function renderFokus() {
   view.innerHTML = html;
 }
 
+
+/* ---------- IMPROVING SPIRAL (Woodpecker) ---------- */
+var SPIRAL_Q = [['jaga', 8], ['pertahanan', 7], ['taktik', 6], ['seimbang', 4], ['endgame', 3], ['mat', 2]];
+function spiralCore() {
+  var ids = [];
+  SPIRAL_Q.forEach(function (q) {
+    DATA.puzzles.filter(function (p) { return p.cat === q[0] && p.type === 'move'; })
+      .slice(0, q[1]).forEach(function (p) { ids.push(p.id); });
+  });
+  return ids;
+}
+function spiralState() {
+  if (!S.spiral) S.spiral = { r: 0, times: [], acc: [] };
+  if (!S.spiral.times) S.spiral.times = [];
+  if (!S.spiral.acc) S.spiral.acc = [];
+  return S.spiral;
+}
+function fmtT(ms) {
+  var s2 = Math.max(0, Math.round(ms / 1000));
+  return Math.floor(s2 / 60) + ':' + ('0' + (s2 % 60)).slice(-2);
+}
+function spiralNextTarget() {
+  var sp = spiralState();
+  if (!sp.times.length) return 0;
+  return Math.round(sp.times[sp.times.length - 1] * 0.85);
+}
+function renderSpiral() {
+  var sp = spiralState(), n = spiralCore().length;
+  var html = '<button class="back" onclick="setTab(\'fokus\')">‹ Fokus</button>';
+  html += '<h1>🌀 Improving Spiral</h1>';
+  html += '<p class="muted">' + n + ' teka-teki teras (kelemahan Ayub) diulang <b>5 pusingan</b>. Set yang sama, makin cepat — corak jadi automatik.</p>';
+  html += '<div class="card"><h3 style="margin:0 0 8px">Pusingan</h3>';
+  for (var r = 0; r < 5; r++) {
+    var done = r < sp.r, cur = r === sp.r;
+    html += '<div class="list-item">' +
+      '<div class="txt"><b>Pusingan ' + (r + 1) + '</b><span>' +
+      (done ? (fmtT(sp.times[r]) + ' · ' + sp.acc[r] + '/' + n + ' betul')
+            : (cur ? ('Sasaran: ' + (r ? '≤ ' + fmtT(spiralNextTarget()) : 'masa anda sendiri')) : 'Belum')) +
+      '</span></div>' +
+      (done ? '<span class="badge ok">✔</span>'
+            : (cur ? '<button class="btn small gold" onclick="startSpiralRound()">Mula</button>' : '')) +
+      '</div>';
+  }
+  html += '</div>';
+  if (sp.r >= 5) {
+    html += '<div class="card navy"><b>Selesai 5 pusingan! 🎉</b><div class="muted">Pusingan 1: ' + fmtT(sp.times[0]) +
+      ' → Pusingan 5: ' + fmtT(sp.times[4]) + '</div>' +
+      '<button class="btn gold" style="margin-top:10px" onclick="spiralReset()">Ulang Spiral (set sama)</button></div>';
+  } else {
+    html += '<button class="btn gold cta big-cta" onclick="startSpiralRound()">▶ Mula Pusingan ' + (sp.r + 1) + '</button>' +
+      '<button class="btn ghost small" style="margin-top:10px" onclick="spiralReset()">Set semula spiral</button>';
+  }
+  html += '<p class="footer-text">Sumber: Axel Smith &amp; Hans Tikkanen — “The Woodpecker Method”. 1 pusingan sehari, bukan semua sekali gus.</p>';
+  view.innerHTML = html;
+}
+function spiralReset() {
+  if (!confirm('Set semula Improving Spiral (5 pusingan)?')) return;
+  S.spiral = { r: 0, times: [], acc: [] }; save(); renderSpiral();
+}
+function startSpiralRound() {
+  var sp = spiralState();
+  if (sp.r >= 5) return;
+  var core = spiralCore().map(findPuzzle).filter(function (p) { return p && p.type === 'move'; });
+  if (!core.length) { alert('Tiada teka-teki teras.'); return; }
+  armBack('fokus');
+  queue = { items: core.map(function (p) { return { t: 'puz', p: p }; }), i: 0, c: 0, w: 0,
+            cat: 'spiral', spiral: true, r: sp.r + 1, t0: Date.now() };
+  runQueue();
+}
+function finishSpiralRound(q) {
+  var sp = spiralState();
+  var ms = Date.now() - q.t0, n = q.items.length;
+  sp.times.push(ms); sp.acc.push(q.c); sp.r = Math.min(5, sp.r + 1); save();
+  var prev = sp.times.length > 1 ? sp.times[sp.times.length - 2] : 0;
+  var diff = prev ? Math.round(100 * (prev - ms) / prev) : 0;
+  var html = '<div class="card navy" style="text-align:center;padding:22px 16px">' +
+    '<div style="font-size:38px">🌀</div><h1 style="color:#fff">Pusingan ' + q.r + ' siap</h1>' +
+    '<div style="font-size:30px;font-weight:800;color:#fff">' + fmtT(ms) + '</div>' +
+    '<p class="muted">' + q.c + ' / ' + n + ' betul' +
+    (prev ? (' · ' + (diff >= 0 ? (diff + '% lebih cepat') : (Math.abs(diff) + '% lebih lambat'))) : '') + '</p></div>';
+  if (q.r < 5) {
+    html += '<div class="card"><b>Sasaran Pusingan ' + (q.r + 1) + ':</b> ≤ ' + fmtT(Math.round(ms * 0.85)) +
+      '<div class="muted" style="margin-top:6px">Set yang sama. Jangan hafal jawapan — kenali <i>corak</i> dahulu.</div></div>' +
+      '<button class="btn gold cta" onclick="startSpiralRound()">▶ Pusingan ' + (q.r + 1) + '</button>';
+  } else {
+    html += '<div class="card"><b>5 pusingan selesai! 🎉</b><div class="muted">Pusingan 1 ' + fmtT(sp.times[0]) +
+      ' → Pusingan 5 ' + fmtT(ms) + '. Ulang semula hujung bulan ini.</div></div>';
+  }
+  html += '<button class="btn" style="margin-top:10px" onclick="renderSpiral()">Balik ke Spiral</button>';
+  view.innerHTML = html;
+  beep('done');
+}
+
+/* ---------- DECOMPOSITION (struktur bidak daripada repertoir) ---------- */
+function decList() { return DATA.puzzles.filter(function (p) { return p.dec; }); }
+function renderDec() {
+  var arr = decList();
+  var done = arr.filter(function (p) { return srs('pz:' + p.id).box >= 1; }).length;
+  var html = '<button class="back" onclick="setTab(\'fokus\')">‹ Fokus</button>';
+  html += '<h1>🧱 Decomposition</h1>';
+  html += '<p class="muted">Kaedah Gobet: ambil kedudukan pembukaan Ayub, buang <b>semua buah</b> — tinggal raja &amp; bidak. Latih pelan struktur.</p>';
+  html += '<p class="muted">' + done + '/' + arr.length + ' struktur dikuasai.</p>';
+  arr.forEach(function (p) {
+    var e = srs('pz:' + p.id);
+    html += '<div class="card"><div class="row"><div style="flex:1"><b style="font-size:14px">' + esc(p.nama || '') + '</b>' +
+      '<div class="muted" style="font-size:12.5px">' + (e.box >= 1 ? 'dikuasai' : 'belum') + ' · ' + esc(p.kinds || '') + '</div></div>' +
+      '<button class="btn small ' + (e.box >= 1 ? 'ghost' : 'gold') + '" onclick="openDec(\'' + p.id + '\')">Buka</button></div></div>';
+  });
+  html += '<button class="btn gold cta big-cta" onclick="startDec()">▶ Lalui semua ' + arr.length + '</button>';
+  view.innerHTML = html;
+}
+function openDec(id) {
+  var p = decList().filter(function (x) { return x.id === id; })[0];
+  if (p) playPuzzle(p, null, 'Decomposition');
+}
+function startDec() {
+  var arr = decList();
+  if (!arr.length) return;
+  armBack('fokus');
+  queue = { items: arr.map(function (p) { return { t: 'puz', p: p }; }), i: 0, c: 0, w: 0, cat: 'dec' };
+  runQueue();
+}
+
 var TABS = { home: renderHome, open: renderOpenings, puz: renderPuzzles, fokus: renderFokus, prog: renderProgress };
 function setTab(t) {
   Array.prototype.forEach.call(document.querySelectorAll('#nav button'), function (b) {
@@ -440,7 +585,7 @@ function setTab(t) {
   window.scrollTo(0, 0);
 }
 Array.prototype.forEach.call(document.querySelectorAll('#nav button'), function (b) {
-  b.onclick = function () { session = null; sessionBar(); setTab(b.getAttribute('data-tab')); };
+  b.onclick = function () { session = null; queue = null; sessionBar(); setTab(b.getAttribute('data-tab')); };
 });
 
 /* ---------- HARI INI ---------- */
@@ -499,9 +644,13 @@ function renderHome() {
   html += '<p class="muted" style="margin-top:8px;margin-bottom:0">Kandungan dalam giliran: <b>' + total + '</b> · sesi hari ini ambil <b>7</b> sahaja.</p>';
   html += '</div>';
 
-  html += '<h2>Fokus</h2><div class="card"><div class="row"><div><b>🎯 10 kelemahan & teknik</b>' +
+  html += '<h2>Fokus</h2><div class="card"><div class="row"><div><b>🎯 12 kelemahan, teknik & mod</b>' +
     '<div class="muted" style="font-size:13px">Sasaran: FIDE 1706 → 1800</div></div><div class="spacer"></div>' +
     '<button class="btn ghost small" onclick="setTab(\'fokus\')">Lihat</button></div></div>';
+  var sp = spiralState();
+  html += '<div class="card"><div class="row"><div><b>🌀 Improving Spiral</b>' +
+    '<div class="muted" style="font-size:13px">' + (sp.r >= 5 ? '5 pusingan siap ✔' : 'Pusingan ' + (sp.r + 1) + '/5') + '</div></div><div class="spacer"></div>' +
+    '<button class="btn ghost small" onclick="renderSpiral()">Buka</button></div></div>';
 
   html += '<h2>7 hari terakhir</h2><div class="card"><div class="dots">' + dots7() + '</div></div>';
 
@@ -730,7 +879,7 @@ function drillLine(op, line, onFinish, label) {
 function drillLineBy(oid, lid) { var f = findLine(oid, lid); drillLine(f.o, f.l, null, 'Latih semula'); }
 
 /* ---------- TEKA-TEKI ---------- */
-var CATNAME = { mat: 'Mat dalam 1', taktik: 'Taktik', pertahanan: 'Pertahanan', jaga: 'Jaga kemenangan', seimbang: 'Kedudukan seimbang', endgame: 'Endgame' };
+var CATNAME = { mat: 'Mat dalam 1', taktik: 'Taktik', pertahanan: 'Pertahanan', jaga: 'Jaga kemenangan', seimbang: 'Kedudukan seimbang', endgame: 'Endgame', spiral: 'Spiral', dec: 'Decomposition' };
 var CATS = ['mat', 'taktik', 'pertahanan', 'jaga', 'seimbang', 'endgame'];
 
 var CATICON = { mat: '#', taktik: '♞', pertahanan: '🛡', jaga: '🏆', seimbang: '⚖', endgame: '♔' };
@@ -738,8 +887,15 @@ var CATICON = { mat: '#', taktik: '♞', pertahanan: '🛡', jaga: '🏆', seimb
 function renderPuzzles() {
   var total = DATA.puzzles.length;
   var doneAll = DATA.puzzles.filter(function (p) { return srs('pz:' + p.id).box >= 1; }).length;
+  var sp = spiralState();
   var html = '<h1>Teka-teki</h1>' +
-    '<p class="muted">' + total + ' kedudukan daripada permainan Ayub sendiri — ' + doneAll + ' sudah dikuasai.</p>';
+    '<p class="muted">' + total + ' kedudukan — ' + doneAll + ' sudah dikuasai.</p>';
+  html += '<div class="card"><div class="row"><div><b>🌀 Improving Spiral</b>' +
+    '<div class="muted" style="font-size:13px">30 teka-teki teras · 5 pusingan' + (sp.r ? ' · pusingan ' + Math.min(sp.r, 5) + '/5' : '') + '</div></div>' +
+    '<div class="spacer"></div><button class="btn small gold" onclick="renderSpiral()">Buka</button></div></div>';
+  html += '<div class="card"><div class="row"><div><b>🧱 Decomposition</b>' +
+    '<div class="muted" style="font-size:13px">Struktur bidak daripada repertoir Ayub (raja & bidak sahaja)</div></div>' +
+    '<div class="spacer"></div><button class="btn small gold" onclick="renderDec()">Buka</button></div></div>';
   CATS.forEach(function (cat) {
     var arr = DATA.puzzles.filter(function (p) { return p.cat === cat; });
     var done = arr.filter(function (p) { return srs('pz:' + p.id).box >= 1; }).length;
@@ -756,7 +912,7 @@ function renderPuzzles() {
       var e = srs('pz:' + p.id);
       var cls = e.box >= 1 ? 'done' : (isDue('pz:' + p.id) ? 'due' : '');
       if (e.bad > e.ok) cls = 'bad';
-      html += '<div class="tile ' + cls + '" onclick="openPuzzle(\'' + p.id + '\')">' + p.id.replace(/^[a-z]/, '') + '</div>';
+      html += '<div class="tile ' + cls + '" onclick="openPuzzle(\'' + p.id + '\')">' + p.id.toUpperCase() + '</div>';
     });
     html += '</div></details></div>';
   });
@@ -780,6 +936,7 @@ function runQueue() {
   if (queue.i >= queue.items.length) {
     var q = queue; queue = null;
     sessionBar();
+    if (q.spiral) return finishSpiralRound(q);
     var html = '<div class="card navy" style="text-align:center;padding:24px 16px">' +
       '<div style="font-size:40px">✅</div><h1 style="color:#fff">' + CATNAME[q.cat] + ' siap!</h1>' +
       '<p class="muted">' + q.c + ' betul · ' + q.w + ' perlu ulang</p></div>' +
@@ -793,7 +950,8 @@ function runQueue() {
     if (!queue) return;
     queue.i++; if (ok) queue.c++; else queue.w++;
     runQueue();
-  }, 'Latihan ' + CATNAME[queue.cat] + ' ' + (queue.i + 1) + '/' + queue.items.length);
+  }, queue.spiral ? ('Pusingan ' + queue.r + ' · ' + (queue.i + 1) + '/' + queue.items.length)
+                  : ('Latihan ' + CATNAME[queue.cat] + ' ' + (queue.i + 1) + '/' + queue.items.length));
 }
 
 function findPuzzle(id) { return DATA.puzzles.filter(function (p) { return p.id === id; })[0]; }
