@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#0b2545">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Ayub Chess Lab</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header id="hdr">
+    <div class="brand"><span class="logo">♞</span> <b>Ayub Chess Lab</b></div>
+    <div class="hrow">
+      <div class="streak" id="streakBox" title="Siri harian">🔥 0</div>
+      <button id="gear" aria-label="Tetapan">⚙</button>
+    </div>
+  </header>
+  <div id="sbar"></div>
+  <main id="view"></main>
+  <nav id="nav">
+    <button data-tab="home" class="on"><i>🏠</i><span>Hari Ini</span></button>
+    <button data-tab="open"><i>📖</i><span>Pembukaan</span></button>
+    <button data-tab="puz"><i>🧩</i><span>Teka-teki</span></button>
+    <button data-tab="prog"><i>📈</i><span>Kemajuan</span></button>
+  </nav>
+</div>
+<div id="sheet" class="sheet"><div class="sheetbox" id="sheetbox"></div></div>
+<div id="onb" class="onb"></div>
+<script src="vendor/chess.global.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

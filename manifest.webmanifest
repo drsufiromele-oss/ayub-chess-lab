@@ -1,0 +1,17 @@
+{
+  "name": "Ayub Chess Lab — latihan catur Muhammad Ayub",
+  "short_name": "Chess Lab",
+  "description": "Latihan pembukaan, taktik dan endgame untuk Muhammad Ayub — dalam Bahasa Melayu, luar talian.",
+  "lang": "ms",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3f5f9",
+  "theme_color": "#0b2545",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
