@@ -15,7 +15,7 @@ var BOXDAYS = [0, 1, 2, 4, 7, 15, 30, 60];
 var DAYMS = 86400000;
 
 /* ---------- simpanan ---------- */
-var DEFPREFS = { size: 'm', sound: true, coords: true };
+var DEFPREFS = { size: 'm', sound: true, coords: true, gate: true };
 var S = (function () {
   try {
     var o = JSON.parse(localStorage.getItem(KEY));
@@ -171,6 +171,11 @@ function streak() {
   return n;
 }
 function stat(c, w) { S.stats.c += c; S.stats.w += w; save(); }
+function statCat(cat, c, w) {
+  if (!S.cat) S.cat = {};
+  var e = S.cat[cat] || { c: 0, w: 0 };
+  e.c += c; e.w += w; S.cat[cat] = e; save();
+}
 function markDoneToday() {
   var k = todayKey();
   if (!S.stats.days[k]) S.stats.days[k] = { c: 0, w: 0, done: false };
@@ -277,7 +282,11 @@ function openSettings() {
     '<div class="srow"><div>Saiz papan</div><div class="seg" id="segSize">' + seg + '</div></div>' +
     '<div class="srow"><div>Koordinat papan</div><button class="switch ' + (pref('coords') ? 'on' : '') + '" id="swCoords"></button></div>' +
     '<div class="srow"><div>Bunyi</div><button class="switch ' + (pref('sound') ? 'on' : '') + '" id="swSound"></button></div>' +
+    '<div class="srow"><div>Rutin 3 soalan sebelum langkah</div><button class="switch ' + (pref('gate') ? 'on' : '') + '" id="swGate"></button></div>' +
     '<button class="btn" style="margin-top:14px" id="closeSheet">Tutup</button>' +
+    '<button class="btn ghost" style="margin-top:8px" id="exportAll">⬇ Eksport kemajuan (JSON)</button>' +
+    '<button class="btn ghost" style="margin-top:8px" id="importAll">⬆ Import kemajuan</button>' +
+    '<input type="file" id="importFile" accept=".json,application/json" style="display:none">' +
     '<button class="btn ghost" style="margin-top:8px" id="showGuide">Lihat panduan lagi</button>' +
     '<button class="btn ghost" style="margin-top:8px" id="resetAll">Set semula kemajuan</button>' +
     '<p class="tiny" style="text-align:center;margin-top:10px">Ayub Chess Lab · versi 2 · data dalam peranti ini sahaja</p>';
@@ -293,6 +302,15 @@ function openSettings() {
   };
   document.getElementById('swSound').onclick = function () {
     setPref('sound', !pref('sound')); this.classList.toggle('on', pref('sound')); if (pref('sound')) beep('ok');
+  };
+  document.getElementById('swGate').onclick = function () {
+    setPref('gate', !pref('gate')); this.classList.toggle('on', pref('gate'));
+  };
+  document.getElementById('exportAll').onclick = exportBackup;
+  document.getElementById('importAll').onclick = function () { document.getElementById('importFile').click(); };
+  document.getElementById('importFile').onchange = function (e) {
+    if (e.target.files && e.target.files[0]) importBackup(e.target.files[0]);
+    e.target.value = '';
   };
   document.getElementById('closeSheet').onclick = closeSheet;
   document.getElementById('showGuide').onclick = function () { closeSheet(); onboarding(); };
@@ -393,6 +411,18 @@ var FOCUS = [
     d: '50+ variasi ECO dimainkan. ACPL selepas langkah 12 naik 15.7 → 44.8 (13–18) → 54.1 (19–24).',
     k: ['2 pembukaan putih + 2 hitam sahaja', 'Faham idea, bukan hafal 20 langkah', 'Ulang 22 baris dalam app ini setiap hari'],
     go: 'open', gl: 'Latihan: Pembukaan' },
+  { n: 13, t: 'Blunder Lab — kesilapan saya sendiri', st: 'bad', stt: 'Baru',
+    d: '24 kedudukan di mana Ayub sendiri tersalah, dengan "awak main X, terbaik Y" dan nilai eval.',
+    k: ['Selalu tanya "apa yang saya main dulu?"', 'Kenal corak: 51% ialah buah terdedah', 'Ulang sehingga box ≥ 1'],
+    go: 'blunder', gl: 'Buka Blunder Lab' },
+  { n: 14, t: 'Peta Corak Kesilapan', st: 'mid', stt: 'Baru',
+    d: 'Carta penuh daripada 872 blunder: 172 buah diserang, 128 dihukum tangkapan segera.',
+    k: ['Tengok bar terpanjang dahulu', 'Uji diri dengan kuiz kecil', 'Bawa satu corak ke sesi latihan seterusnya'],
+    go: 'peta', gl: 'Buka Peta Corak' },
+  { n: 15, t: 'Jurang ke 1800', st: 'good', stt: 'Baru',
+    d: 'Apa yang sudah setara 1800 dan apa yang belum: endgame 78.8, blunder +1..+3 14.3%.',
+    k: ['Ukur setiap 2 minggu', 'Fokus 70% ke endgame, conversion, profilaksis', 'Tutup 4 jurang = +100 mata'],
+    go: 'jurang', gl: 'Buka Jurang ke 1800' },
   { n: 11, t: 'Improving Spiral (Woodpecker)', st: 'good', stt: 'Mod',
     d: '30 teka-teki teras diulang 5 pusingan — set yang sama, makin cepat. Corak jadi automatik.',
     k: ['1 pusingan sehari, bukan semua sekali', 'Sasaran: ~15% lebih cepat setiap pusingan', 'Kenal corak dulu — jangan hafal jawapan'],
@@ -413,6 +443,10 @@ function fokusGo(a) {
   if (a === 'open') setTab('open');
   if (a === 'spiral') { renderSpiral(); window.scrollTo(0, 0); }
   if (a === 'dec') { renderDec(); window.scrollTo(0, 0); }
+  if (a === 'blunder') { renderBlunder(); window.scrollTo(0, 0); }
+  if (a === 'peta') { renderPeta(); window.scrollTo(0, 0); }
+  if (a === 'jurang') { renderJurang(); window.scrollTo(0, 0); }
+  if (a === 'minggu') { renderMinggu(); window.scrollTo(0, 0); }
 }
 
 function renderFokus() {
@@ -525,7 +559,10 @@ function startSpiralRound() {
 function finishSpiralRound(q) {
   var sp = spiralState();
   var ms = Date.now() - q.t0, n = q.items.length;
-  sp.times.push(ms); sp.acc.push(q.c); sp.r = Math.min(5, sp.r + 1); save();
+  sp.times.push(ms); sp.acc.push(q.c); sp.r = Math.min(5, sp.r + 1);
+  if (!sp.hist) sp.hist = [];
+  sp.hist.push({ d: todayKey(), ms: ms, c: q.c, r: q.r });
+  save();
   var prev = sp.times.length > 1 ? sp.times[sp.times.length - 2] : 0;
   var diff = prev ? Math.round(100 * (prev - ms) / prev) : 0;
   var html = '<div class="card navy" style="text-align:center;padding:22px 16px">' +
@@ -644,7 +681,7 @@ function renderHome() {
   html += '<p class="muted" style="margin-top:8px;margin-bottom:0">Kandungan dalam giliran: <b>' + total + '</b> · sesi hari ini ambil <b>7</b> sahaja.</p>';
   html += '</div>';
 
-  html += '<h2>Fokus</h2><div class="card"><div class="row"><div><b>🎯 12 kelemahan, teknik & mod</b>' +
+  html += '<h2>Fokus</h2><div class="card"><div class="row"><div><b>🎯 15 kelemahan, teknik & mod</b>' +
     '<div class="muted" style="font-size:13px">Sasaran: FIDE 1706 → 1800</div></div><div class="spacer"></div>' +
     '<button class="btn ghost small" onclick="setTab(\'fokus\')">Lihat</button></div></div>';
   var sp = spiralState();
@@ -709,18 +746,8 @@ function finishSession() {
   markDoneToday();
   beep('done');
   var c = session.c, w = session.w, n = session.items.length;
-  session = null;
-  var html = '<div class="card navy" style="text-align:center;padding:26px 16px">' +
-    '<div style="font-size:44px">🏆</div><h1 style="color:#fff">Sesi siap!</h1>' +
-    '<p class="muted">Siri ' + streak() + ' hari 🔥</p>' +
-    '<div class="row" style="justify-content:center;gap:18px;margin-top:10px">' +
-    '<div><div style="font-size:26px;font-weight:800">' + Math.min(c, n) + '</div><div class="muted">betul</div></div>' +
-    '<div><div style="font-size:26px;font-weight:800">' + w + '</div><div class="muted">perlu ulang</div></div>' +
-    '</div></div>' +
-    '<button class="btn" onclick="setTab(\'home\')">Balik ke Hari Ini</button>';
-  sessionBar();
-  view.innerHTML = html;
-  header();
+  session = null; sessionBar();
+  renderJournal(c, w, n);
 }
 
 /* ---------- PEMBUKAAN ---------- */
@@ -866,6 +893,7 @@ function drillLine(op, line, onFinish, label) {
   function finish() {
     finished = true;
     good(key);
+    stat(1, 0); statCat('open', 1, 0);
     beep('ok');
     msg('ok', '<b>Siap!</b> Garis ini dihafal ✔<br><span class="muted">' + esc(line.nota) + '</span><br><span class="muted">Ulang kaji: ' + dueText(key) + '.</span>');
     document.getElementById('after').innerHTML = onFinish
@@ -879,7 +907,7 @@ function drillLine(op, line, onFinish, label) {
 function drillLineBy(oid, lid) { var f = findLine(oid, lid); drillLine(f.o, f.l, null, 'Latih semula'); }
 
 /* ---------- TEKA-TEKI ---------- */
-var CATNAME = { mat: 'Mat dalam 1', taktik: 'Taktik', pertahanan: 'Pertahanan', jaga: 'Jaga kemenangan', seimbang: 'Kedudukan seimbang', endgame: 'Endgame', spiral: 'Spiral', dec: 'Decomposition' };
+var CATNAME = { mat: 'Mat dalam 1', taktik: 'Taktik', pertahanan: 'Pertahanan', jaga: 'Jaga kemenangan', seimbang: 'Kedudukan seimbang', endgame: 'Endgame', spiral: 'Spiral', dec: 'Decomposition', blunder: 'Blunder Lab' };
 var CATS = ['mat', 'taktik', 'pertahanan', 'jaga', 'seimbang', 'endgame'];
 
 var CATICON = { mat: '#', taktik: '♞', pertahanan: '🛡', jaga: '🏆', seimbang: '⚖', endgame: '♔' };
@@ -896,6 +924,12 @@ function renderPuzzles() {
   html += '<div class="card"><div class="row"><div><b>🧱 Decomposition</b>' +
     '<div class="muted" style="font-size:13px">Struktur bidak daripada repertoir Ayub (raja & bidak sahaja)</div></div>' +
     '<div class="spacer"></div><button class="btn small gold" onclick="renderDec()">Buka</button></div></div>';
+  html += '<div class="card"><div class="row"><div><b>🧠 Blunder Lab</b>' +
+    '<div class="muted" style="font-size:13px">24 kesilapan sebenar Ayub — "apa yang saya main?"</div></div>' +
+    '<div class="spacer"></div><button class="btn small gold" onclick="renderBlunder()">Buka</button></div></div>';
+  html += '<div class="card"><div class="row"><div><b>📊 Peta Corak Kesilapan</b>' +
+    '<div class="muted" style="font-size:13px">Apa yang paling kerap awak tersalah</div></div>' +
+    '<div class="spacer"></div><button class="btn small gold" onclick="renderPeta()">Buka</button></div></div>';
   CATS.forEach(function (cat) {
     var arr = DATA.puzzles.filter(function (p) { return p.cat === cat; });
     var done = arr.filter(function (p) { return srs('pz:' + p.id).box >= 1; }).length;
@@ -946,12 +980,14 @@ function runQueue() {
   }
   sessionBar();
   var it = queue.items[queue.i];
-  playPuzzle(it.p, function (ok) {
+  var lab = queue.spiral ? ('Pusingan ' + queue.r + ' · ' + (queue.i + 1) + '/' + queue.items.length)
+                         : ('Latihan ' + CATNAME[queue.cat] + ' ' + (queue.i + 1) + '/' + queue.items.length);
+  var cb = function (ok) {
     if (!queue) return;
     queue.i++; if (ok) queue.c++; else queue.w++;
     runQueue();
-  }, queue.spiral ? ('Pusingan ' + queue.r + ' · ' + (queue.i + 1) + '/' + queue.items.length)
-                  : ('Latihan ' + CATNAME[queue.cat] + ' ' + (queue.i + 1) + '/' + queue.items.length));
+  };
+  if (it.t === 'bl') playBlunder(it.p, cb, lab); else playPuzzle(it.p, cb, lab);
 }
 
 function findPuzzle(id) { return DATA.puzzles.filter(function (p) { return p.id === id; })[0]; }
@@ -964,6 +1000,7 @@ function playPuzzle(pz, onFinish, label) {
   var flip = pz.side === 'b';
   var who = pz.side === 'w' ? 'Putih' : 'Hitam';
   var sel = null, targets = [], last = null, wrong = 0, busy = false, solved = false, hinted = 0;
+  var gated = !pref('gate');
   var game = new Chess(pz.fen);
 
   view.innerHTML =
@@ -977,6 +1014,7 @@ function playPuzzle(pz, onFinish, label) {
     (pz.type === 'konsep' ? '' : '<button class="btn ghost small" id="hintBtn" aria-label="Petunjuk" style="padding:6px 10px">💡</button>') +
     '</div>' +
     '<div id="msg" class="msg info"></div>' +
+    (pz.type === 'konsep' ? '' : '<div id="gate" class="gate"></div>') +
     '<div class="boardwrap"><div id="bd"></div></div>' +
     '<div id="eng" class="eng" style="display:none"></div>' +
     '<div id="after" style="margin-top:2px"></div>';
@@ -992,6 +1030,7 @@ function playPuzzle(pz, onFinish, label) {
   var bd = document.getElementById('bd');
   bindBoard(bd, click);
   function msg(kind, txt) { var el = document.getElementById('msg'); if (el) { el.className = 'msg ' + kind; el.innerHTML = txt; } }
+  if (pz.type !== 'konsep') gateBar('gate', function () { gated = true; });
   function next(ok) {
     if (onFinish) { onFinish(ok); return; }
     if (session) { nextFromItem(ok); return; }
@@ -1008,8 +1047,8 @@ function playPuzzle(pz, onFinish, label) {
         '<div class="msg info" style="margin-top:8px"><b>' + esc(pz.jawapan) + '</b><br>' + esc(pz.nota) + '</div>' +
         '<button class="btn gold" id="fhm" style="margin-top:8px">Faham ✔</button>' +
         '<button class="btn ghost" id="blm" style="margin-top:8px">Belum ✘</button>';
-      document.getElementById('fhm').onclick = function () { good(key); stat(1, 0); beep('ok'); afterDone(true, 'Bagus! Kad ini dijadualkan semula.', next); };
-      document.getElementById('blm').onclick = function () { bad(key); afterDone(false, 'Tak apa — kad ini akan datang lagi.', next); };
+      document.getElementById('fhm').onclick = function () { good(key); stat(1, 0); statCat(pz.cat, 1, 0); beep('ok'); afterDone(true, 'Bagus! Kad ini dijadualkan semula.', next); };
+      document.getElementById('blm').onclick = function () { bad(key); stat(0, 1); statCat(pz.cat, 0, 1); afterDone(false, 'Tak apa — kad ini akan datang lagi.', next); };
     };
     return;
   }
@@ -1050,6 +1089,7 @@ function playPuzzle(pz, onFinish, label) {
   function legal(sq) { return game.moves({ square: sq, verbose: true }).map(function (m) { return m.to; }); }
   function click(sq) {
     if (busy || solved) return;
+    if (!gated) { msg('info', '<b>Tick 3 soalan dulu ✅</b> — kemudian cari langkahnya.'); return; }
     var pc = game.get(sq);
     if (sel) {
       if (targets.indexOf(sq) >= 0) { tryMove(sel, sq); return; }
@@ -1063,7 +1103,7 @@ function playPuzzle(pz, onFinish, label) {
     try { mv = game.move({ from: from, to: to, promotion: 'q' }); } catch (e) { return; }
     if (mvUci(mv) === pz.uci) {
       solved = true; sel = null; targets = []; last = [from, to]; busy = true;
-      stat(1, 0); good(key); beep('ok');
+      stat(1, 0); statCat(pz.cat, 1, 0); good(key); beep('ok');
       var rnote = 'Ulang kaji: ' + dueText(key) + '.';
       draw();
       var nm = pz.nota ? '<br>' + esc(pz.nota) : '';
@@ -1072,7 +1112,7 @@ function playPuzzle(pz, onFinish, label) {
       var hb2 = document.getElementById('hintBtn'); if (hb2) hb2.style.display = 'none';
       afterDone(true, '', next);
     } else {
-      game.undo(); wrong++; stat(0, 1); beep('bad'); shake(bd);
+      game.undo(); wrong++; stat(0, 1); statCat(pz.cat, 0, 1); beep('bad'); shake(bd);
       sel = null; targets = [];
       msg('bad', 'Bukan langkah itu — cuba lagi. ' + (wrong >= 2 ? hint(pz.san) : ''));
       draw();
@@ -1105,6 +1145,350 @@ function nextFromItem(ok) {
   resumeSession();
 }
 
+
+/* ==================== FASA 3: kefahaman kelemahan ==================== */
+
+/* ---------- Gerbang 3 soalan ---------- */
+var GATEQ = ['Lawan baru buat apa?', 'Ada sekak / tangkapan / ancaman untuk saya?', 'Lepas saya langkah, apa ancaman paling bahaya?'];
+function gateBar(id, onDone) {
+  var box = document.getElementById(id);
+  if (!box) { onDone(); return; }
+  if (!pref('gate')) { box.style.display = 'none'; onDone(); return; }
+  var n = 0;
+  box.innerHTML = '<div class="gtitle">✅ Sebelum langkah — tick 3 soalan</div>' +
+    GATEQ.map(function (q, i) { return '<button class="gchip" data-i="' + i + '">' + (i + 1) + '. ' + esc(q) + '</button>'; }).join('');
+  Array.prototype.forEach.call(box.querySelectorAll('.gchip'), function (b) {
+    b.onclick = function () {
+      if (b.classList.contains('on')) return;
+      b.classList.add('on'); n++; beep('ok');
+      if (n >= GATEQ.length) setTimeout(function () { box.style.display = 'none'; onDone(); }, 280);
+    };
+  });
+}
+
+/* ---------- Blunder Lab ---------- */
+function blList() { return DATA.blunder || []; }
+function blFind(id) { return blList().filter(function (x) { return x.id === id; })[0]; }
+
+function renderBlunder() {
+  var arr = blList();
+  var done = arr.filter(function (p) { return srs('bl:' + p.id).box >= 1; }).length;
+  var ph = { opening: 'Pembukaan', middlegame: 'Pertengahan', endgame: 'Endgame' };
+  var html = '<button class="back" onclick="setTab(\'puz\')">‹ Teka-teki</button>';
+  html += '<h1>🧠 Blunder Lab</h1>';
+  html += '<p class="muted">24 kedudukan di mana <b>Ayub sendiri pernah tersalah</b> (yang paling besar dulu). Cuba cari langkah betul, kemudian lihat apa yang awak main.</p>';
+  html += '<p class="muted">' + done + '/' + arr.length + ' sudah diteliti.</p>';
+  arr.forEach(function (p, i) {
+    var e = srs('bl:' + p.id);
+    html += '<div class="card"><div class="row"><div style="flex:1;min-width:0">' +
+      '<b style="font-size:14px">#' + (i + 1) + ' · ' + esc(p.his) + '?? · −' + (p.gap / 100).toFixed(1) + '</b>' +
+      '<div class="muted" style="font-size:12.5px">' + esc(ph[p.phase] || p.phase) + ' · ' + esc(p.eco || '') +
+      ' · lawan ' + esc(p.opp || '') + (p.opp_rating ? ' (' + esc(p.opp_rating) + ')' : '') +
+      (e.box >= 1 ? ' · ✔' : '') + '</div></div>' +
+      '<button class="btn small ' + (e.box >= 1 ? 'ghost' : 'gold') + '" onclick="openBlunder(\'' + p.id + '\')">Buka</button></div></div>';
+  });
+  html += '<button class="btn gold cta big-cta" onclick="startBlunder()">▶ Lalui semua ' + arr.length + '</button>';
+  view.innerHTML = html;
+}
+function openBlunder(id) { var p = blFind(id); if (p) playBlunder(p, null, 'Blunder Lab'); }
+function startBlunder() {
+  var arr = blList();
+  if (!arr.length) return;
+  armBack('puz');
+  queue = { items: arr.map(function (p) { return { t: 'bl', p: p }; }), i: 0, c: 0, w: 0, cat: 'blunder' };
+  runQueue();
+}
+
+function playBlunder(pz, onFinish, label) {
+  window.scrollTo(0, 0);
+  if (!session && !queue) armBack('puz');
+  var key = 'bl:' + pz.id;
+  var side = pz.fen.split(' ')[1] === 'b' ? 'b' : 'w';
+  var flip = side === 'b';
+  var who = side === 'w' ? 'Putih' : 'Hitam';
+  var sel = null, targets = [], last = null, wrong = 0, busy = false, solved = false;
+  var gated = !pref('gate');
+  var game = new Chess(pz.fen);
+  var phn = { opening: 'Pembukaan', middlegame: 'Pertengahan', endgame: 'Endgame' }[pz.phase] || (pz.phase || '');
+  var loss = (pz.gap / 100).toFixed(1);
+  view.innerHTML =
+    '<button class="back" id="bk">‹ Kembali</button>' +
+    '<div class="row wrap" style="margin:4px 0">' +
+    '<span class="badge bad">Blunder Lab</span>' +
+    '<span class="badge">' + esc(phn) + '</span>' +
+    '<span class="badge" style="max-width:47%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(pz.opening || pz.eco || '') + '</span>' +
+    (label ? '<span class="badge">' + esc(label) + '</span>' : '') +
+    '</div>' +
+    '<div id="msg" class="msg info"></div>' +
+    '<div id="gate" class="gate"></div>' +
+    '<div class="boardwrap"><div id="bd"></div></div>' +
+    '<div id="after" style="margin-top:2px"></div>';
+  if (session || queue) sessionBar();
+  var bd = document.getElementById('bd');
+  bindBoard(bd, click);
+  document.getElementById('bk').onclick = function () {
+    var inS = !!(session || queue);
+    if (inS && !confirm('Keluar dari sesi? Kemajuan sesi ini akan hilang.')) return;
+    if (inS) { session = null; queue = null; sessionBar(); }
+    setTab(inS ? 'home' : 'puz');
+  };
+  function msg(kind, txt) { var el = document.getElementById('msg'); if (el) { el.className = 'msg ' + kind; el.innerHTML = txt; } }
+  function next(ok) { if (onFinish) { onFinish(ok); return; } setTab('puz'); }
+  function draw() { renderBoard(bd, { fen: game.fen(), flip: flip, sel: sel, targets: targets, last: last }); }
+  function legal(sq) { return game.moves({ square: sq, verbose: true }).map(function (m) { return m.to; }); }
+  gateBar('gate', function () { gated = true; });
+  draw();
+  msg('info', 'Ayub main <b>' + who + '</b>. Ini kedudukan yang awak pernah main — cari langkah terbaik.');
+  document.getElementById('after').innerHTML = '<button class="btn ghost small" id="hisBtn">Apa yang saya main?</button>';
+  document.getElementById('hisBtn').onclick = function () {
+    if (solved) return;
+    msg('bad', '<b>Awak main ' + esc(pz.his) + '</b> — eval jatuh <b>' + loss + '</b> mata.<br><span class="muted">Sekarang cuba cari langkah yang lebih baik.</span>');
+    bad(key); stat(0, 1); statCat('blunder', 0, 1); beep('bad'); shake(bd);
+  };
+  function click(sq) {
+    if (busy || solved) return;
+    if (!gated) { msg('info', '<b>Tick 3 soalan dulu ✅</b> — kemudian cari langkahnya.'); return; }
+    var pc = game.get(sq);
+    if (sel) {
+      if (targets.indexOf(sq) >= 0) { tryMove(sel, sq); return; }
+      if (pc && pc.color === game.turn()) { sel = sq; targets = legal(sq); draw(); return; }
+      sel = null; targets = []; draw(); return;
+    }
+    if (pc && pc.color === game.turn()) { sel = sq; targets = legal(sq); draw(); }
+  }
+  function tryMove(from, to) {
+    var mv;
+    try { mv = game.move({ from: from, to: to, promotion: 'q' }); } catch (e) { return; }
+    var u = mvUci(mv);
+    if (u === pz.uci) {
+      solved = true; sel = null; targets = []; last = [from, to]; busy = true;
+      stat(1, 0); statCat('blunder', 1, 0); good(key); beep('ok');
+      draw();
+      msg('ok', '<b>Betul! ' + esc(pz.san) + '</b><br>Awak dulu main <b>' + esc(pz.his) + '</b> — eval jatuh ' + loss + ' mata.' +
+        (pz.pv && pz.pv.length ? '<br><span class="muted">Garis enjin: ' + esc(pz.pv.slice(0, 3).join(' ')) + '</span>' : '') +
+        '<br><span class="muted">Ulang kaji: ' + dueText(key) + '.</span>');
+      var hb = document.getElementById('hisBtn'); if (hb) hb.style.display = 'none';
+      afterDone(true, '', next);
+    } else {
+      game.undo(); wrong++; sel = null; targets = []; beep('bad'); shake(bd);
+      if (u === pz.his_uci) {
+        msg('bad', 'Itulah langkah yang awak main dulu — <b>' + esc(pz.his) + '</b> (−' + loss + ' mata). Cuba yang lebih baik.');
+        bad(key); stat(0, 1); statCat('blunder', 0, 1);
+      } else {
+        msg('bad', 'Bukan ini — cuba lagi.' + (wrong >= 2 ? ('<br><span class="muted">' + esc(hint(pz.san)) + '</span>') : ''));
+      }
+      draw();
+    }
+  }
+}
+
+/* ---------- Peta corak kesilapan ---------- */
+function renderPeta() {
+  var m = DATA.motif || {};
+  var bentuk = m.bentuk || {}, hukum = m.hukum || {};
+  var B = [['kuda/gajah/benteng/ratu', 'Buah diserang / tergantung', 'red'],
+           ['tangkapan', 'Tangkapan terlepas', 'red'],
+           ['pion', 'Bidak', 'gold'],
+           ['raja', 'Raja', 'gold'],
+           ['roke', 'Roke', 'gold']];
+  var H = [['tangkapan segera', 'Dihukum tangkapan serta-merta', 'red'],
+           ['lain', 'Lain-lain', 'gold'],
+           ['langkah pion', 'Langkah bidak', 'gold'],
+           ['sekak', 'Dihukum sekak', 'gold']];
+  function bars(list, data, total) {
+    var max = 1;
+    list.forEach(function (x) { if ((data[x[0]] || 0) > max) max = data[x[0]] || 0; });
+    var h = '';
+    list.forEach(function (x) {
+      var v = data[x[0]] || 0;
+      if (!v) return;
+      h += '<div class="gaprow"><b>' + esc(x[1]) + '</b> <span class="muted">' + v + ' kes' +
+        (total ? ' · ' + Math.round(100 * v / total) + '%' : '') + '</span>' +
+        '<div class="bar ' + x[2] + '"><span style="width:' + Math.round(100 * v / max) + '%"></span></div></div>';
+    });
+    return h;
+  }
+  var sumB = 0, sumH = 0;
+  Object.keys(bentuk).forEach(function (k) { sumB += bentuk[k]; });
+  Object.keys(hukum).forEach(function (k) { sumH += hukum[k]; });
+  var html = '<button class="back" onclick="setTab(\'puz\')">‹ Teka-teki</button>';
+  html += '<h1>📊 Peta Corak Kesilapan</h1>';
+  html += '<p class="muted">Daripada 872 blunder Ayub dalam 487 permainan (Stockfish 16). Ini "cap jari" kesalahan awak.</p>';
+  html += '<div class="card"><h3 style="margin:0 0 4px">Apa yang diserang / diabaikan</h3>' +
+    '<div class="muted" style="font-size:12.5px">' + sumB + ' blunder diklasifikasi ikut bentuk</div>' + bars(B, bentuk, sumB) + '</div>';
+  html += '<div class="card"><h3 style="margin:0 0 4px">Bagaimana ia dihukum</h3>' +
+    '<div class="muted" style="font-size:12.5px">' + sumH + ' blunder diklasifikasi ikut punca</div>' + bars(H, hukum, sumH) + '</div>';
+  html += '<div class="card"><h3 style="margin:0 0 6px">Uji diri</h3>' +
+    '<div style="font-size:13.5px">Dalam senarai di atas, corak mana paling kerap berlaku pada awak?</div>' +
+    ['Buah diserang / tergantung', 'Bidak', 'Raja', 'Dihukum sekak'].map(function (o) {
+      return '<button class="gchip" onclick="petaJawab(this,' + (o === 'Buah diserang / tergantung' ? '1' : '0') + ')">' + esc(o) + '</button>';
+    }).join('') + '<div id="petaAns" style="margin-top:6px"></div></div>';
+  html += '<button class="btn gold cta" onclick="startBlunder()">🧠 Cuba di Blunder Lab (' + blList().length + ')</button>';
+  view.innerHTML = html;
+}
+function petaJawab(el, ok) {
+  var box = document.getElementById('petaAns');
+  if (!box) return;
+  if (ok === '1' || ok === 1) {
+    el.classList.add('on');
+    box.innerHTML = '<div class="msg ok">Betul — <b>172 daripada 335</b> kes (51%): buah terdedah/tergantung.</div>';
+  } else {
+    box.innerHTML = '<div class="msg bad">Cuba lagi — tengok bar terpanjang.</div>';
+  }
+}
+
+/* ---------- Jurang ke 1800 ---------- */
+var JURANG = [
+  { m: 'ACPL pembukaan', now: 24.9, tgt: 25, txt: '24.9 (penanda 2200+ = 23) — sudah kelas 2200' },
+  { m: 'ACPL endgame', now: 78.8, tgt: 60, txt: '78.8 vs penanda 2200 = 41 (2× lebih teruk)' },
+  { m: 'Blunder bila +1..+3', now: 14.3, tgt: 10, txt: '14.3% vs sasaran <10%' },
+  { m: 'Menukar +2 jadi menang', now: 84, tgt: 89, txt: '84% vs sasaran 89% (GM 95%+)' },
+  { m: 'ACPL keseluruhan', now: 48, tgt: 40, txt: '48 vs penanda 1800 lichess = 53.6 (belum cukup untuk OTB 1800)' }
+];
+function renderJurang() {
+  var html = '<button class="back" onclick="setTab(\'prog\')">‹ Kemajuan</button>';
+  html += '<h1>⚖️ Jurang ke 1800</h1>';
+  html += '<p class="muted">FIDE standard sekarang <b>1706</b>. Sasaran <b>1800</b> dalam 6 bulan. Ini di mana awak sudah cukup dan di mana belum.</p>';
+  html += '<div class="card"><h3 style="margin:0 0 4px;color:#166534">✅ Sudah setara / lebih baik</h3><ul style="margin:4px 0 0 16px;padding:0;line-height:1.45;font-size:13.5px">' +
+    '<li>Pembukaan ACPL <b>24.9</b> (penanda 2200+ = 23)</li>' +
+    '<li>Taktik: puzzle <b>2813</b>, 17,436 teka-teki</li>' +
+    '<li>Menghukum lawan lemah: <b>68%</b> lwn 1400–1600</li>' +
+    '<li>ACPL keseluruhan <b>48</b> — lebih baik daripada penanda lichess 1800 (53.6)</li>' +
+    '<li>Kemenangan <b>89.6%</b> bila +3</li></ul></div>';
+  html += '<div class="card"><h3 style="margin:0 0 4px;color:#b91c1c">❌ Belum cukup untuk 1800</h3><ul style="margin:4px 0 0 16px;padding:0;line-height:1.45;font-size:13.5px">' +
+    '<li>Endgame ACPL <b>78.8</b> (penanda 2200 = 41)</li>' +
+    '<li>Blunder bila +1…+3: <b>14.3%</b> (perlu <10%)</li>' +
+    '<li>Menukar +2 jadi menang: <b>84%</b> (perlu 89%)</li>' +
+    '<li>Skor lwn 1800+: <b>0/6</b> (sasaran 2+/10)</li>' +
+    '<li>Game standard FIDE: <b>~25</b> (perlu 50+)</li>' +
+    '<li>Blunder/game <b>2.4</b> (pemain 2400+ = 1.85)</li></ul></div>';
+  html += '<div class="card"><h3 style="margin:0 0 6px">Kiraan menuju 1800</h3>';
+  JURANG.forEach(function (j) {
+    var pct = Math.min(100, Math.round(100 * ((j.now - 0) / (j.tgt || 1))));
+    html += '<div class="gaprow"><b>' + esc(j.m) + '</b> <span class="muted">' + esc(j.txt) + '</span>' +
+      '<div class="bar ' + (j.now > j.tgt ? 'red' : 'green') + '"><span style="width:' + Math.min(100, pct) + '%"></span></div></div>';
+  });
+  html += '</div>';
+  html += '<div class="card navy"><b>Tutup 4 jurang ini = +100 mata</b><div class="muted">Fokus 70% latihan: endgame, blunder bila memimpin, profilaksis, conversion. Kunci: ukur setiap 2 minggu.</div></div>';
+  html += '<button class="btn gold cta" onclick="setTab(\'prog\')">OK — balik ke Kemajuan</button>';
+  view.innerHTML = html;
+}
+
+/* ---------- Laporan mingguan ---------- */
+function renderMinggu() {
+  var days = [], c = 0, w = 0, active = 0, i;
+  for (i = -6; i <= 0; i++) days.push(dayStr(i));
+  days.forEach(function (k) {
+    var d = S.stats.days[k];
+    if (d) { c += d.c || 0; w += d.w || 0; if (d.done) active++; }
+  });
+  var acc = (c + w) ? Math.round(100 * c / (c + w)) : 0;
+  var cats = [];
+  if (S.cat) Object.keys(S.cat).forEach(function (k) {
+    var e = S.cat[k]; if (e.c + e.w >= 3) cats.push({ k: k, acc: Math.round(100 * e.c / (e.c + e.w)), n: e.c + e.w });
+  });
+  cats.sort(function (a, b) { return a.acc - b.acc; });
+  var sp = spiralState();
+  var lastSp = (sp.hist && sp.hist.length) ? sp.hist[sp.hist.length - 1] : null;
+  var jt = {};
+  (S.journal || []).forEach(function (j) { if (days.indexOf(j.d) >= 0) jt[j.tag] = (jt[j.tag] || 0) + 1; });
+  var jtop = Object.keys(jt).sort(function (a, b) { return jt[b] - jt[a]; })[0];
+  var html = '<button class="back" onclick="setTab(\'prog\')">‹ Kemajuan</button>';
+  html += '<h1>📈 Laporan Mingguan</h1>';
+  html += '<p class="muted">7 hari terakhir · ' + active + ' hari aktif · siri ' + streak() + ' hari</p>';
+  html += '<div class="card navy"><div class="row" style="justify-content:space-around;text-align:center">' +
+    '<div><div style="font-size:26px;font-weight:800">' + acc + '%</div><div class="muted">ketepatan</div></div>' +
+    '<div><div style="font-size:26px;font-weight:800">' + (c + w) + '</div><div class="muted">jawapan</div></div>' +
+    '<div><div style="font-size:26px;font-weight:800">' + active + '/7</div><div class="muted">hari aktif</div></div>' +
+    '</div></div>';
+  html += '<h2>Ketepatan ikut kategori</h2><div class="card">';
+  if (!cats.length) html += '<div class="muted">Belum cukup data — siapkan beberapa sesi dahulu.</div>';
+  cats.forEach(function (x) {
+    var nm = x.k === 'open' ? 'Pembukaan' : (CATNAME[x.k] || x.k);
+    html += '<div class="gaprow"><b>' + esc(nm) + '</b> <span class="muted">' + x.acc + '% · ' + x.n + ' jawapan</span>' +
+      '<div class="bar ' + (x.acc >= 80 ? 'green' : (x.acc >= 60 ? 'gold' : 'red')) + '"><span style="width:' + x.acc + '%"></span></div></div>';
+  });
+  html += '</div>';
+  html += '<h2>Kelemahan terbesar minggu ini</h2><div class="card">';
+  if (cats.length) html += '<b>' + esc(cats[0].k === 'open' ? 'Pembukaan' : (CATNAME[cats[0].k] || cats[0].k)) + '</b> — ketepatan ' + cats[0].acc + '%. Beri tumpuan 2× lebih minggu depan.';
+  else html += '<span class="muted">Belum cukup data.</span>';
+  html += '</div>';
+  html += '<h2>Improving Spiral</h2><div class="card">' +
+    (lastSp ? '<b>Terbaik (terakhir): ' + fmtT(lastSp.ms) + '</b> · ' + lastSp.c + '/30 betul' +
+      (lastSp.d ? ' · ' + lastSp.d : '') : '<span class="muted">Belum ada rekod pusingan.</span>') + '</div>';
+  html += '<h2>Jurnal refleksi</h2><div class="card">' +
+    (jtop ? 'Paling kerap: <b>' + esc(jtop) + '</b> (' + jt[jtop] + '×)' : '<span class="muted">Belum ada catatan minggu ini.</span>') +
+    '<div class="muted" style="margin-top:6px;font-size:12.5px">Catatan membantu Ayub nampak corak kesalahan sendiri.</div></div>';
+  html += '<button class="btn ghost" onclick="setTab(\'prog\')">Balik</button>';
+  view.innerHTML = html;
+}
+
+/* ---------- Jurnal refleksi (selepas sesi) ---------- */
+var JTAGS = ['Bidak tergantung', 'Tergesa (masa)', 'Tak kira balasan lawan', 'Sekak tak perlu', 'Endgame lemah', 'Pembukaan lupa'];
+function journalState() { if (!S.journal) S.journal = []; return S.journal; }
+function renderJournal(c, w, n) {
+  var sel = '';
+  view.innerHTML =
+    '<div class="card navy" style="text-align:center;padding:18px 16px"><div style="font-size:34px">📝</div>' +
+    '<h2 style="color:#fff;margin:4px 0">Refleksi hari ini</h2>' +
+    '<div class="muted">Hari ini saya tersalah kerana…</div></div>' +
+    '<div class="card">' + JTAGS.map(function (t) { return '<button class="gchip jtag" data-t="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
+    '<div class="card"><textarea id="jnote" rows="2" placeholder="Satu ayat (pilihan)" style="width:100%;font:inherit;border:1px solid #dbe3ee;border-radius:10px;padding:8px"></textarea></div>' +
+    '<button class="btn gold cta" id="jsave">Simpan & lihat keputusan</button>' +
+    '<button class="btn ghost" id="jskip" style="margin-top:8px">Langkau</button>';
+  Array.prototype.forEach.call(document.querySelectorAll('.jtag'), function (b) {
+    b.onclick = function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.jtag'), function (x) { x.classList.remove('on'); });
+      b.classList.add('on'); sel = b.getAttribute('data-t');
+    };
+  });
+  function done() { showSessionDone(c, w, n); }
+  document.getElementById('jsave').onclick = function () {
+    var note = (document.getElementById('jnote').value || '').trim().slice(0, 160);
+    if (sel || note) { journalState().push({ d: todayKey(), tag: sel || 'Lain-lain', note: note }); save(); }
+    done();
+  };
+  document.getElementById('jskip').onclick = done;
+}
+function showSessionDone(c, w, n) {
+  var html = '<div class="card navy" style="text-align:center;padding:26px 16px">' +
+    '<div style="font-size:44px">🏆</div><h1 style="color:#fff">Sesi siap!</h1>' +
+    '<p class="muted">Siri ' + streak() + ' hari 🔥</p>' +
+    '<div class="row" style="justify-content:center;gap:18px;margin-top:10px">' +
+    '<div><div style="font-size:26px;font-weight:800">' + Math.min(c, n) + '</div><div class="muted">betul</div></div>' +
+    '<div><div style="font-size:26px;font-weight:800">' + w + '</div><div class="muted">perlu ulang</div></div>' +
+    '</div></div>' +
+    '<button class="btn" onclick="setTab(\'home\')">Balik ke Hari Ini</button>';
+  view.innerHTML = html;
+  header();
+}
+
+/* ---------- Sandaran: eksport / import ---------- */
+function exportBackup() {
+  try {
+    var blob = new Blob([JSON.stringify({ app: 'ayub-chess-lab', v: 2, date: todayKey(), data: S })], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'ayub-chess-lab-kemajuan-' + todayKey() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+  } catch (e) { alert('Gagal eksport: ' + e.message); }
+}
+function importBackup(file) {
+  var r = new FileReader();
+  r.onload = function () {
+    try {
+      var o = JSON.parse(r.result);
+      var d = o.data || o;
+      if (!d || !d.srs || !d.stats) { alert('Fail tidak sah.'); return; }
+      if (!confirm('Gantikan kemajuan sekarang dengan sandaran ini?')) return;
+      S = d; save(); alert('Kemajuan dipulihkan. Halaman akan dimuat semula.');
+      location.reload();
+    } catch (e) { alert('Fail tidak sah.'); }
+  };
+  r.readAsText(file);
+}
+
 /* ---------- KEMAJUAN ---------- */
 function renderProgress() {
   var all = DATA.puzzles, mastered = 0, ok = 0;
@@ -1121,6 +1505,14 @@ function renderProgress() {
     '<div><div style="font-size:26px;font-weight:800">' + days + '</div><div class="muted">hari latihan</div></div>' +
     '<div><div style="font-size:26px;font-weight:800">' + acc + '%</div><div class="muted">ketepatan</div></div>' +
     '</div></div>';
+
+  html += '<div class="card"><div class="row"><div><b>📈 Laporan mingguan</b><div class="muted" style="font-size:13px">Ketepatan ikut kategori, spiral, jurnal</div></div>' +
+    '<div class="spacer"></div><button class="btn small gold" onclick="renderMinggu()">Buka</button></div></div>';
+  html += '<div class="card"><div class="row"><div><b>⚖️ Jurang ke 1800</b><div class="muted" style="font-size:13px">Apa sudah cukup, apa belum</div></div>' +
+    '<div class="spacer"></div><button class="btn small gold" onclick="renderJurang()">Buka</button></div></div>';
+  html += '<div class="card"><div class="row"><div><b>🧠 Blunder Lab</b><div class="muted" style="font-size:13px">' +
+    blList().filter(function (p) { return srs('bl:' + p.id).box >= 1; }).length + '/' + blList().length + ' diteliti</div></div>' +
+    '<div class="spacer"></div><button class="btn small gold" onclick="renderBlunder()">Buka</button></div></div>';
 
   html += '<h2>Pembukaan</h2><div class="card">';
   html += '<div class="kv"><div>Baris dilatih</div><div class="n">' + linesDone + '/' + linesTotal + '</div></div>';
