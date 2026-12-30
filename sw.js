@@ -1,6 +1,6 @@
 /* Ayub Chess Lab — service worker (luar talian)
    Strategi: rangkaian dahulu (supaya kemas kini sampai), cache sandaran bila luar talian. */
-var CACHE = 'ayubchess-v4';
+var CACHE = 'ayubchess-v5';
 var ASSETS = [
   './', './index.html', './styles.css', './app.js', './data.js',
   './vendor/chess.global.js', './vendor/sf/stockfish.asm.js', './manifest.webmanifest',

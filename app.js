@@ -342,7 +342,96 @@ function sessionBar() {
 }
 
 /* ---------- router ---------- */
-var TABS = { home: renderHome, open: renderOpenings, puz: renderPuzzles, prog: renderProgress };
+
+/* ---------- FOKUS (kelemahan & teknik) ---------- */
+var FOCUS = [
+  { n: 1, t: 'Teknik menang bila memimpin', st: 'bad', stt: 'Lubang',
+    d: 'Bila seimbang Ayub cemerlang (5.2% blunder). Bila sudah +1 hingga +3, blunder naik ke 14.3%.',
+    k: ['Guna rutin 3 soalan sebelum setiap langkah', 'Bila memimpin: tukar bidak, kurangkan risiko', 'Jangan memaksa — satu kelemahan cukup untuk menang'],
+    go: 'cat:jaga', gl: 'Latihan: Jaga kemenangan' },
+  { n: 2, t: 'Kira balasan lawan', st: 'bad', stt: 'Lubang',
+    d: 'Dalam kedudukan tajam: 15.6% blunder (5.1% bila tenang), ACPL 110.',
+    k: ['Senaraikan 2–3 langkah calon', 'Untuk setiap calon: lawan jawab apa?', 'Kira urutan paksa: sekak, tangkapan, ancaman'],
+    go: 'cat:taktik', gl: 'Latihan: Taktik' },
+  { n: 3, t: 'Pencegahan (profilaksis)', st: 'bad', stt: 'Lubang',
+    d: '38% blunder dihukum serta-merta dengan tangkapan; 9.7% langkah meninggalkan bidak tergantung.',
+    k: ['Tanya: apa ancaman lawan sekarang?', 'Lindungi bidak tergantung sebelum menyerang', 'Langkah kecil selamat: h6, a6, Re8, Kh8'],
+    go: 'cat:pertahanan', gl: 'Latihan: Pertahanan' },
+  { n: 4, t: 'Sekak berdisiplin', st: 'mid', stt: 'Separuh',
+    d: 'Langkah sekak paling lemah: ACPL 90–103.',
+    k: ['Sekak mesti ada tujuan: mat, tangkap, atau menang tempo', 'Kira balasan lawan untuk setiap sekak', 'Jangan sekak hanya kerana nampak cantik'],
+    go: 'cat:mat', gl: 'Latihan: Mat dalam 1' },
+  { n: 5, t: 'Endgame menara', st: 'mid', stt: 'Separuh',
+    d: 'ACPL 34.4, blunder 7.4%. Lucena dan Philidor masih belum automatik.',
+    k: ['Menara aktif — letak di fail terbuka', 'Potong raja lawan', 'Lucena: bina jambatan; Philidor: bertahan'],
+    go: 'cat:endgame', gl: 'Latihan: Endgame' },
+  { n: 6, t: 'Endgame ratu', st: 'bad', stt: 'Lubang',
+    d: 'ACPL 81.5 — paling lemah; endgame ratu keseluruhan ACPL 138.',
+    k: ['Jaga raja — jangan bagi sekak berterusan', 'Letak ratu jauh, bukan dekat', 'Bila memimpin: tukar ratu'],
+    go: 'cat:endgame', gl: 'Latihan: Endgame' },
+  { n: 7, t: 'Endgame bidak + minor', st: 'bad', stt: 'Lubang',
+    d: 'ACPL 38.6, blunder 11.9%.',
+    k: ['Raja mesti aktif dahulu', 'Faham gajah warna salah (seri)', 'Oposisi dan kunci bidak'],
+    go: 'cat:endgame', gl: 'Latihan: Endgame' },
+  { n: 8, t: 'Jangan tergesa dalam endgame', st: 'bad', stt: 'Lubang',
+    d: 'Median 2 saat per langkah; 52% langkah endgame dijawab dalam 2 saat.',
+    k: ['Minimum 3 saat setiap langkah endgame', 'Bila menang: perlahan, jangan tergesa', 'Guna jam: main 15+10 atau lebih lama'],
+    go: '', gl: 'Di luar app: main 15+10' },
+  { n: 9, t: 'Pembukaan: sempit & dalam', st: 'bad', stt: 'Lubang',
+    d: '50+ variasi ECO dimainkan. ACPL selepas langkah 12 naik 15.7 → 44.8 (13–18) → 54.1 (19–24).',
+    k: ['2 pembukaan putih + 2 hitam sahaja', 'Faham idea, bukan hafal 20 langkah', 'Ulang 22 baris dalam app ini setiap hari'],
+    go: 'open', gl: 'Latihan: Pembukaan' },
+  { n: 10, t: 'Keselamatan raja & perisai pion', st: 'mid', stt: 'Separuh',
+    d: 'Perisai pion ≤1: ACPL 55.7; ≥2: 37.7. 12.6% langkah Ayub ialah langkah raja.',
+    k: ['Roke cepat', 'Jangan gerak raja awal tanpa sebab', 'Jaga perisai pion di depan raja'],
+    go: 'open', gl: 'Latihan: Pembukaan' }
+];
+
+function fokusGo(a) {
+  if (!a) return;
+  if (a.indexOf('cat:') === 0) { startCategory(a.slice(4)); return; }
+  if (a === 'open') setTab('open');
+}
+
+function renderFokus() {
+  var html = '<h1>Fokus Ayub 🎯</h1>';
+  html += '<p class="muted">Daripada 487 permainan dan analisis enjin — inilah yang paling banyak menaikkan rating.</p>';
+  html += '<div class="card navy"><b>Rutin wajib: 3 soalan sebelum setiap langkah</b>' +
+    '<ol style="margin:8px 0 0 18px;padding:0;line-height:1.5">' +
+    '<li>Lawan baru buat apa?</li>' +
+    '<li>Ada sekak, tangkapan atau ancaman untuk saya?</li>' +
+    '<li>Selepas saya langkah, apa ancaman paling bahaya?</li></ol>' +
+    '<div class="muted" style="margin-top:8px">Sebut dengan kuat semasa latihan. Bila sudah mahir, cukup fikir.</div></div>';
+
+  FOCUS.forEach(function (f) {
+    html += '<div class="card"><div class="fx"><div class="num">' + f.n + '</div><div class="body">' +
+      '<div style="display:flex;gap:8px;align-items:flex-start"><h3 style="flex:1">' + esc(f.t) + '</h3>' +
+      '<span class="badge ' + f.st + '">' + f.stt + '</span></div>' +
+      '<div class="muted" style="font-size:13px">' + esc(f.d) + '</div>' +
+      '<ul>' + f.k.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+      (f.go ? '<button class="fxgo" onclick="fokusGo(\'' + f.go + '\')">' + esc(f.gl) + ' →</button>'
+            : '<div class="muted" style="margin-top:8px;font-size:12.5px">' + esc(f.gl) + '</div>') +
+      '</div></div></div>';
+  });
+
+  html += '<h2>Kekuatan yang perlu dikekalkan</h2><div class="card"><ul style="margin:0 0 0 16px;padding:0;line-height:1.45">' +
+    '<li><b>Taktik elit</b> — puzzle rating 2813, 17,436 teka-teki lichess</li>' +
+    '<li><b>Pembukaan kemas</b> — ACPL 25, hanya 3% blunder</li>' +
+    '<li><b>Semangat juang</b> — 38% selamat daripada −2</li>' +
+    '<li><b>Menghukum yang lemah</b> — 68% lwn 1400–1600</li>' +
+    '<li><b>Umur 8, FIDE 1706</b> — antara terbaik U8/U9 Malaysia</li></ul></div>';
+
+  html += '<h2>Sasaran</h2><div class="card"><div class="kv">' +
+    '<div>FIDE standard</div><div class="n">1706 → 1800 → 1900+</div>' +
+    '<div>Blunder bila +1..+3</div><div class="n">14.3% → <10% → <7%</div>' +
+    '<div>ACPL endgame</div><div class="n">84 → 60 → 50</div>' +
+    '<div>ACPL keseluruhan</div><div class="n">48 → <40 → <35</div>' +
+    '</div><div class="muted" style="margin-top:8px;font-size:12.5px">Sasaran 6 bulan → 12 bulan. Kunci: konsisten, bukan tergesa.</div></div>';
+
+  view.innerHTML = html;
+}
+
+var TABS = { home: renderHome, open: renderOpenings, puz: renderPuzzles, fokus: renderFokus, prog: renderProgress };
 function setTab(t) {
   Array.prototype.forEach.call(document.querySelectorAll('#nav button'), function (b) {
     b.classList.toggle('on', b.getAttribute('data-tab') === t);
@@ -409,6 +498,10 @@ function renderHome() {
     (total ? '▶ Mula sesi harian' : '↻ Ulang latihan') + '</button>';
   html += '<p class="muted" style="margin-top:8px;margin-bottom:0">Kandungan dalam giliran: <b>' + total + '</b> · sesi hari ini ambil <b>7</b> sahaja.</p>';
   html += '</div>';
+
+  html += '<h2>Fokus</h2><div class="card"><div class="row"><div><b>🎯 10 kelemahan & teknik</b>' +
+    '<div class="muted" style="font-size:13px">Sasaran: FIDE 1706 → 1800</div></div><div class="spacer"></div>' +
+    '<button class="btn ghost small" onclick="setTab(\'fokus\')">Lihat</button></div></div>';
 
   html += '<h2>7 hari terakhir</h2><div class="card"><div class="dots">' + dots7() + '</div></div>';
 
@@ -678,6 +771,7 @@ function startCategory(cat) {
       srs('pz:' + a.id).box - srs('pz:' + b.id).box;
   });
   if (!arr.length) return;
+  armBack('puz');
   queue = { items: arr.map(function (p) { return { t: 'puz', p: p }; }), i: 0, c: 0, w: 0, cat: cat };
   runQueue();
 }
